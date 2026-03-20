@@ -1,0 +1,81 @@
+export default {
+  async fetch(request, env) {
+
+    // Allow requests from your GitHub Pages site
+    const allowedOrigins = [
+      'https://yourusername.github.io',  // ← replace with your actual GitHub Pages URL
+      'http://localhost:3000',            // for local testing
+    ];
+
+    const origin = request.headers.get('Origin') || '';
+    const allowed = allowedOrigins.some(o => origin.startsWith(o));
+
+    // Handle CORS preflight
+    if (request.method === 'OPTIONS') {
+      return new Response(null, {
+        headers: {
+          'Access-Control-Allow-Origin': allowed ? origin : '',
+          'Access-Control-Allow-Methods': 'POST, OPTIONS',
+          'Access-Control-Allow-Headers': 'Content-Type',
+          'Access-Control-Max-Age': '86400',
+        }
+      });
+    }
+
+    // Only allow POST
+    if (request.method !== 'POST') {
+      return new Response('Method not allowed', { status: 405 });
+    }
+
+    // Only allow from your site
+    if (!allowed) {
+      return new Response('Forbidden', { status: 403 });
+    }
+
+    try {
+      const body = await request.json();
+
+      // Forward to Anthropic with your secret key
+      const response = await fetch('https://api.anthropic.com/v1/messages', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-api-key': env.ANTHROPIC_KEY,        // ← your secret key, never exposed
+          'anthropic-version': '2023-06-01',
+          'anthropic-beta': 'web-search-2025-03-05'  // needed for web search tool
+        },
+        body: JSON.stringify(body)
+      });
+
+      const data = await response.json();
+
+      // Return result to browser with CORS header
+      return new Response(JSON.stringify(data), {
+        headers: {
+          'Content-Type': 'application/json',
+          'Access-Control-Allow-Origin': origin,
+        }
+      });
+
+    } catch (err) {
+      return new Response(JSON.stringify({ error: err.message }), {
+        status: 500,
+        headers: {
+          'Content-Type': 'application/json',
+          'Access-Control-Allow-Origin': origin,
+        }
+      });
+    }
+  }
+};
+```
+
+---
+
+**Then in your `index.html`, you make one change — replace every instance of:**
+```
+https://api.anthropic.com/v1/messages
+```
+**with:**
+```
+https://carclear.yourname.workers.dev
